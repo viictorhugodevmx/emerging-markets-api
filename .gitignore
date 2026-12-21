@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build artifacts
+dist/
+coverage/
+*.tsbuildinfo
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+
+# Local data
+data/
+backups/
+*.dump
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+
+# Temporary files
+tmp/
+temp/
