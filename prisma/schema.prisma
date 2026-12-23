@@ -1,0 +1,214 @@
+generator client {
+ provider = "prisma-client-js"
+}
+datasource db {
+ provider = "postgresql"
+ url = env("DATABASE_URL")
+}
+enum Role {
+ ADMIN
+ TRADER
+ ANALYST
+}
+enum InstrumentType {
+ CETES
+ GOVERNMENT_BOND
+ INTEREST_RATE_SWAP
+ RATE_FUTURE
+ RATE_FORWARD
+ RATE_OPTION
+}
+enum Side {
+ BUY
+ SELL
+ PAY_FIXED
+ RECEIVE_FIXED
+}
+enum TradeStatus {
+ PENDING
+ CONFIRMED
+ CANCELLED
+}
+enum QuoteType {
+ PRICE_PER_100
+ RATE_PERCENT
+ PREMIUM_PER_100
+}
+enum CounterpartyType {
+ BANK
+ ASSET_MANAGER
+ CORPORATE
+ BROKER
+ GOVERNMENT_ENTITY
+}
+
+model User {
+id String @id @default(uuid()) @db.Uuid
+email String @unique
+passwordHash String
+firstName String
+lastName String
+role Role
+isActive Boolean @default(true)
+sessions RefreshSession[]
+portfolios Portfolio[]
+trades Trade[]
+auditLogs AuditLog[]
+createdAt DateTime @default(now()) @db.Timestamptz(3)
+updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model RefreshSession {
+id String @id @default(uuid()) @db.Uuid
+userId String @db.Uuid
+user User @relation(fields:[userId], references:[id])
+tokenDigest String @unique
+expiresAt DateTime @db.Timestamptz(3)
+revokedAt DateTime? @db.Timestamptz(3)
+lastUsedAt DateTime? @db.Timestamptz(3)
+@@index([userId, expiresAt])
+createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model Market {
+id String @id @default(uuid()) @db.Uuid
+countryCode String @unique
+countryName String
+currencyCode String
+marketName String
+referenceRateName String
+timezone String
+isActive Boolean @default(false)
+instruments Instrument[]
+createdAt DateTime @default(now()) @db.Timestamptz(3)
+updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Instrument {
+id String @id @default(uuid()) @db.Uuid
+marketId String @db.Uuid
+market Market @relation(fields:[marketId], references:[id])
+symbol String @unique
+name String
+instrumentType InstrumentType
+currencyCode String
+referenceRateName String?
+issueDate DateTime @db.Timestamptz(3)
+maturityDate DateTime @db.Timestamptz(3)
+fixedCouponRate Decimal? @db.Decimal(12,6)
+tenor String?
+metadata Json @default("{}")
+isTradable Boolean @default(false)
+isActive Boolean @default(true)
+quotes Quote[]
+latestQuote LatestQuote?
+trades Trade[]
+@@index([marketId, instrumentType, isActive])
+@@index([maturityDate])
+createdAt DateTime @default(now()) @db.Timestamptz(3)
+updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Quote {
+id String @id @default(uuid()) @db.Uuid
+instrumentId String @db.Uuid
+instrument Instrument @relation(fields:[instrumentId], references:[id])
+quotedAt DateTime @db.Timestamptz(3)
+quoteType QuoteType
+bid Decimal @db.Decimal(20,6)
+ask Decimal @db.Decimal(20,6)
+mid Decimal @db.Decimal(20,6)
+yieldPercent Decimal? @db.Decimal(12,6)
+source String @default("SYNTHETIC")
+latest LatestQuote?
+trades Trade[]
+@@unique([instrumentId, quotedAt])
+createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model LatestQuote {
+id String @id @default(uuid()) @db.Uuid
+instrumentId String @unique @db.Uuid
+instrument Instrument @relation(fields:[instrumentId], references:[id])
+quoteId String @unique @db.Uuid
+quote Quote @relation(fields:[quoteId], references:[id])
+changeBps Decimal? @db.Decimal(12,6)
+createdAt DateTime @default(now()) @db.Timestamptz(3)
+updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Counterparty {
+id String @id @default(uuid()) @db.Uuid
+code String @unique
+name String
+countryCode String
+counterpartyType CounterpartyType
+riskCategory String
+isActive Boolean @default(true)
+trades Trade[]
+@@index([countryCode, counterpartyType])
+createdAt DateTime @default(now()) @db.Timestamptz(3)
+updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Portfolio {
+id String @id @default(uuid()) @db.Uuid
+ownerId String @db.Uuid
+owner User @relation(fields:[ownerId], references:[id])
+code String @unique
+name String
+baseCurrency String
+description String?
+isActive Boolean @default(true)
+trades Trade[]
+@@index([ownerId])
+createdAt DateTime @default(now()) @db.Timestamptz(3)
+updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Trade {
+id String @id @default(uuid()) @db.Uuid
+tradeReference String @unique
+portfolioId String @db.Uuid
+portfolio Portfolio @relation(fields:[portfolioId], references:[id])
+instrumentId String @db.Uuid
+instrument Instrument @relation(fields:[instrumentId], references:[id])
+counterpartyId String @db.Uuid
+counterparty Counterparty @relation(fields:[counterpartyId], references:[id])
+createdById String @db.Uuid
+createdBy User @relation(fields:[createdById], references:[id])
+clientRequestId String
+side Side
+status TradeStatus @default(PENDING)
+currencyCode String
+notional Decimal @db.Decimal(24,2)
+executionPrice Decimal? @db.Decimal(20,6)
+executionRate Decimal? @db.Decimal(12,6)
+executedQuoteId String @db.Uuid
+executedQuote Quote @relation(fields:[executedQuoteId], references:[id])
+tradeDate DateTime @db.Timestamptz(3)
+settlementDate DateTime @db.Timestamptz(3)
+confirmedAt DateTime? @db.Timestamptz(3)
+cancelledAt DateTime? @db.Timestamptz(3)
+@@unique([createdById, clientRequestId])
+@@index([portfolioId, tradeDate])
+@@index([instrumentId, tradeDate])
+@@index([status, tradeDate])
+@@index([counterpartyId, tradeDate])
+createdAt DateTime @default(now()) @db.Timestamptz(3)
+updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model AuditLog {
+id String @id @default(uuid()) @db.Uuid
+actorId String? @db.Uuid
+actor User? @relation(fields:[actorId], references:[id])
+action String
+entityType String
+entityId String
+metadata Json @default("{}")
+correlationId String
+@@index([entityType, entityId, createdAt])
+@@index([actorId, createdAt])
+createdAt DateTime @default(now()) @db.Timestamptz(3)
+}

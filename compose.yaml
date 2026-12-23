@@ -1,0 +1,76 @@
+name: emerging-markets-api
+services:
+  postgres:
+    image: postgres:16.10-bookworm
+    environment:
+      POSTGRES_USER: emlab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD}
+      POSTGRES_DB: em_lab
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U emlab -d em_lab]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    mem_limit: 1g
+    cpus: 1
+  api:
+    build: .
+    environment:
+      NODE_ENV: development
+      PORT: 3100
+      DATABASE_URL: postgresql://emlab:${POSTGRES_PASSWORD}@postgres:5432/em_lab?schema=public
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?Configure ACCESS_TOKEN_SECRET}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:?Configure REFRESH_TOKEN_SECRET}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?Configure DEMO_PASSWORD}
+      SIMULATION_ENABLED: 'true'
+    command: [sh, -c, 'npm run db:migrate && npm run start:prod']
+    ports:
+      - 127.0.0.1:${PORT:-3100}:3100
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, 'fetch("http://localhost:3100/api/v1/health/ready").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))']
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    mem_limit: 768m
+    cpus: 1
+    stop_grace_period: 20s
+  postgres-test:
+    image: postgres:16.10-bookworm
+    profiles: [test]
+    environment:
+      POSTGRES_USER: emlab_test
+      POSTGRES_PASSWORD: synthetic-test-only
+      POSTGRES_DB: em_lab_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U emlab_test -d em_lab_test]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    mem_limit: 768m
+    cpus: 1
+  test:
+    build: .
+    profiles: [test]
+    environment:
+      NODE_ENV: test
+      SIMULATION_ENABLED: 'true'
+      DATABASE_URL: postgresql://emlab_test:synthetic-test-only@postgres-test:5432/em_lab_test?schema=public
+      ACCESS_TOKEN_SECRET: synthetic-test-access-secret-32-characters
+      REFRESH_TOKEN_SECRET: synthetic-test-refresh-secret-32-characters
+      DEMO_PASSWORD: synthetic-test-password
+    command: [sh, -c, 'npm run db:migrate && npm run seed -- --profile=dev --seed=42 && npm run test:e2e']
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+    mem_limit: 1g
+    cpus: 1
+volumes:
+  postgres_data:

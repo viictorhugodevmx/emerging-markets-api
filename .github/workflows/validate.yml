@@ -1,0 +1,41 @@
+name: Validate backend
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.10-bookworm
+        env:
+          POSTGRES_USER: emlab_test
+          POSTGRES_PASSWORD: synthetic-test-only
+          POSTGRES_DB: em_lab_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U emlab_test -d em_lab_test"
+          --health-interval 5s --health-timeout 3s --health-retries 15
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://emlab_test:synthetic-test-only@localhost:5432/em_lab_test
+      ACCESS_TOKEN_SECRET: synthetic-ci-access-secret-32-characters
+      REFRESH_TOKEN_SECRET: synthetic-ci-refresh-secret-32-characters
+      DEMO_PASSWORD: synthetic-ci-password
+      SIMULATION_ENABLED: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - run: npm run db:migrate
+      - run: npm run seed -- --profile=dev --seed=42
+      - run: npm run test:e2e
+      - run: npm run build
+      - run: docker compose config --quiet
+        env:
+          POSTGRES_PASSWORD: synthetic-ci-only

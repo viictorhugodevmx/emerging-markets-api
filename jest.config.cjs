@@ -1,0 +1,1 @@
+module.exports={testEnvironment:'node',testMatch:['**/test/**/*.spec.ts'],testTimeout:30000,transform:{'^.+\\.[tj]s$':['ts-jest',{tsconfig:{allowJs:true}}]},transformIgnorePatterns:['/node_modules/(?!.*path-to-regexp)']};

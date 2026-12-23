@@ -1,0 +1,13 @@
+# Testing and measurements
+
+Run `npm ci`, `npm run db:generate`, `npm run lint`, `npm run typecheck`, `npm run test:unit`, `npm run build`. Node must be 22.19.0. The 12 unit tests cover production simulation gating, trade terminal-state rules, percentage/basis point conversion, decimal discount and swap valuation, type/side validation, ownership and salted password verification.
+
+Integration uses Jest and Supertest against the actual Fastify listener with isolated PostgreSQL. Socket.IO client verifies authenticated subscription and persisted quote delivery. See README for Compose test commands. Suite refuses any target except NODE_ENV=test and database name em_lab_test. It adds test trades without truncating anything; fresh ephemeral databases provide reproducibility. Never point it at development.
+
+The end-to-end workflow verifies health/readiness, unauthorized access, invalid login, refresh rotation/replay, logout, origin checks, roles, ownership, pagination and enum validation, catalog/history, quote-backed execution, unsupported trades, idempotency, concurrent confirmation, terminal transitions, positions, risk, dashboard, audit, simulator permissions and failure scope, WebSocket delivery, and latest/history consistency. A failing workflow is reported as a failed test, never converted to a skipped success.
+
+`npm run smoke` tests a running API; DATABASE_URL and DEMO_PASSWORD come from its environment. `npm run perf` performs three warmups then PERF_SAMPLES (default 30) sequential requests per query, with pacing to respect rate limits. It prints actual row counts, median and p95 latency, errors and client memory, and runs EXPLAIN (ANALYZE, BUFFERS) for quote history. Endpoints: latest quotes, trades page, confirmed trades, instrument history, portfolio positions and dashboard summary. Container observations require `docker compose stats --no-stream` separately. Performance is profile/hardware-specific and includes HTTP/auth/database work, not pure SQL latency.
+
+CI uses Node.js 22.19.0, npm ci, ephemeral PostgreSQL, schema migration, dev seed, all automated checks and production build. It does not publish or deploy. Actual local validation and any limitations are in IMPLEMENTATION_REPORT.md.
+
+The integration suite builds and launches `dist/src/main.js` as a separate process on port 3199, then drives it through Supertest and Socket.IO. This ensures the Node.js 22.19.0 module loader runs the application independently of Jest's ESM limitations. Keep port 3199 available in the isolated test environment. The suite terminates its own process gracefully after assertions. Both the SQL aggregate/source-trade equality and immutable history rejection are asserted.

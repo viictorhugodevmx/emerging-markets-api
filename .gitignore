@@ -28,3 +28,11 @@ backups/
 # Temporary files
 tmp/
 temp/
+node_modules/
+dist/
+coverage/
+.env
+.env.test
+artifacts/
+
+artifacts-audit.json

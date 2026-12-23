@@ -1,0 +1,5 @@
+import Decimal from 'decimal.js';
+Decimal.set({ precision: 40 });
+export const bps = (next: Decimal.Value, previous: Decimal.Value) => new Decimal(next).minus(previous).times(100);
+export function quoteValues(type: string, rate: Decimal.Value, days: number) { const r = new Decimal(rate); const mid = type === 'CETES' ? new Decimal(100).div(new Decimal(1).plus(r.div(100).times(days).div(360))) : type === 'GOVERNMENT_BOND' ? new Decimal(100).minus(r.minus(7.25).times(4)) : type === 'RATE_FUTURE' ? new Decimal(100).minus(r) : type === 'RATE_OPTION' ? new Decimal(1).plus(r.div(100)) : r; return { mid: mid.toFixed(6), bid: mid.minus('0.01').toFixed(6), ask: mid.plus('0.01').toFixed(6), yieldPercent: r.toFixed(6), quoteType: type === 'RATE_OPTION' ? 'PREMIUM_PER_100' as const : ['INTEREST_RATE_SWAP', 'RATE_FORWARD'].includes(type) ? 'RATE_PERCENT' as const : 'PRICE_PER_100' as const }; }
+export function swapValue(notional: string, fixed: string, current: string, years: string, side: string) { return new Decimal(notional).times(new Decimal(fixed).minus(current)).div(100).times(years).times(side === 'RECEIVE_FIXED' ? 1 : -1); }
